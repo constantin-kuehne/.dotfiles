@@ -191,7 +191,6 @@ return {
                 MiniIcons.mock_nvim_web_devicons()
             end
         },
-        "folke/tokyonight.nvim"
     },
     config = function()
         local sections = {

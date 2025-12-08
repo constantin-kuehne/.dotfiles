@@ -242,18 +242,6 @@ return {
                 },
             })
 
-            vim.api.nvim_create_user_command("CopilotToggle", function()
-                if vim.g.copilot_enabled == false then
-                    vim.g.copilot_enabled = true
-                    require("copilot.suggestion").toggle_auto_trigger()
-                    vim.notify("Copilot Enabled", vim.log.levels.INFO)
-                else
-                    vim.g.copilot_enabled = false
-                    require("copilot.suggestion").toggle_auto_trigger()
-                    vim.notify("Copilot Disabled", vim.log.levels.WARN)
-                end
-            end, { desc = "Toggle GitHub Copilot" })
-
             -- local function is_online()
             --     local handle = io.popen("ping -c 1 api.github.com >/dev/null 2>&1 && echo 1 || echo 0")
             --     if not handle then

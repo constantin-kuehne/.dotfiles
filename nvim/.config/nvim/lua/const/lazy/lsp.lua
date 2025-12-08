@@ -64,7 +64,6 @@ return {
                 end,
             },
             -- "j-hui/fidget.nvim",
-            "nvim-telescope/telescope.nvim",
             "barreiroleo/ltex_extra.nvim"
         },
         config = function()
@@ -478,6 +477,5 @@ return {
                 desc = "Format current buffer",
             })
         end,
-
     },
 }

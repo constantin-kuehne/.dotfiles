@@ -31,6 +31,20 @@ function R(name)
     require("plenary.reload").reload_module(name)
 end
 
+function ColorMyPencils(color)
+    color = color or "tokyonight"
+    vim.cmd.colorscheme(color)
+
+    -- vim.api.nvim_set_hl(0, "Normal", {
+    --     bg = "none"
+    -- })
+    -- vim.api.nvim_set_hl(0, "NormalFloat", {
+    --     bg = "none"
+    -- })
+end
+
+ColorMyPencils("kanagawa-wave")
+
 autocmd('TextYankPost', {
     group = yank_group,
     pattern = '*',
@@ -76,7 +90,6 @@ end
 autocmd("LspAttach", {
     group = ConstGroup,
     callback = function(e)
-        local telescope_builtin = require("telescope.builtin")
         local opts = {
             buffer = e.buf
         }
@@ -115,12 +128,14 @@ autocmd("LspAttach", {
         vim.keymap.set("v", "<leader>ca", vim.lsp.buf.code_action, vim.tbl_extend("error", opts, {
             desc = "LSP Code Action"
         }))
-        vim.keymap.set("n", "<leader>dj", vim.diagnostic.goto_next, vim.tbl_extend("error", opts, {
-            desc = "LSP Next Diagnostic"
-        }))
-        vim.keymap.set("n", "<leader>dk", vim.diagnostic.goto_prev, vim.tbl_extend("error", opts, {
-            desc = "LSP Previous Diagnostic"
-        }))
+        vim.keymap.set("n", "<leader>dj", function() vim.diagnostic.jump({ count = 1, float = true }) end,
+            vim.tbl_extend("error", opts, {
+                desc = "LSP Next Diagnostic"
+            }))
+        vim.keymap.set("n", "<leader>dk", function() vim.diagnostic.jump({ count = -1, float = true }) end,
+            vim.tbl_extend("error", opts, {
+                desc = "LSP Previous Diagnostic"
+            }))
         vim.keymap.set("n", "<leader>dK", vim.diagnostic.open_float, vim.tbl_extend("error", opts, {
             desc = "LSP Diagnostic Float"
         }))
@@ -130,20 +145,36 @@ autocmd("LspAttach", {
         -- ]D to go to last diagnostic
         -- [D to go to first diagnostic
         -- <C-w>d to open diagnostic float in current window
-        vim.keymap.set("n", "<leader>fe", telescope_builtin.diagnostics, vim.tbl_extend("error", opts, {
-            desc = "[] LSP Diagnostics"
+        vim.keymap.set("n", "<leader>fe", function() Snacks.picker.diagnostics() end, vim.tbl_extend("error", opts, {
+            desc = "[] [LSP] Diagnostics"
         }))
-        vim.keymap.set("n", "<leader>fi", telescope_builtin.lsp_implementations, vim.tbl_extend("error", opts, {
-            desc = "[] LSP Implementations"
+        vim.keymap.set("n", "<leader>fi", function() Snacks.picker.lsp_implementations() end,
+            vim.tbl_extend("error", opts, {
+                desc = "[] [LSP] Implementations"
+            }))
+        vim.keymap.set("n", "<leader>fd", function() Snacks.picker.lsp_definitions() end, vim.tbl_extend("error", opts, {
+            desc = "[] [LSP] Definitions"
         }))
-        vim.keymap.set("n", "<leader>fd", telescope_builtin.lsp_definitions, vim.tbl_extend("error", opts, {
-            desc = "[] LSP Definitions"
+        vim.keymap.set("n", "<leader>fr", function() Snacks.picker.lsp_references() end, vim.tbl_extend("error", opts, {
+            desc = "[] [LSP] References"
         }))
-        vim.keymap.set("n", "<leader>fr", telescope_builtin.lsp_references, vim.tbl_extend("error", opts, {
-            desc = "[] LSP References"
+        vim.keymap.set("n", "<leader>ft", function() Snacks.picker.lsp_type_definitions() end,
+            vim.tbl_extend("error", opts, {
+                desc = "[] [LSP] Type Definitions"
+            })
+        )
+        vim.keymap.set("n", "<leader>fo", function() Snacks.picker.lsp_symbols() end, vim.tbl_extend("error", opts, {
+            desc = "[] [LSP] Symbols"
         }))
-        vim.keymap.set("n", "<leader>ft", telescope_builtin.lsp_type_definitions, vim.tbl_extend("error", opts, {
-            desc = "[] LSP Type Definitions"
-        }))
+        vim.keymap.set("n", "<leader>fO", function() Snacks.picker.lsp_workspace_symbols() end,
+            vim.tbl_extend("error", opts, {
+                desc = "[] [LSP] Workspace Symbols"
+            })
+        )
+        vim.keymap.set("n", "<leader>fD", function() Snacks.picker.lsp_declarations() end,
+            vim.tbl_extend("error", opts, {
+                desc = "[] [LSP] Declarations"
+            })
+        )
     end
 })

@@ -4,7 +4,6 @@ return {
         "mfussenegger/nvim-dap",
         "mason-org/mason.nvim",
         "jay-babu/mason-nvim-dap.nvim",
-        "nvim-neotest/nvim-nio"
     },
     lazy = true,
     cmd = {

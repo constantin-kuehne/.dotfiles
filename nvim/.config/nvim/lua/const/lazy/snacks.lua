@@ -1,7 +1,26 @@
 return {
     "folke/snacks.nvim",
-    priority = 1000,
     lazy = false,
+    keys = {
+        { "<leader>ff", function() Snacks.picker.files() end, desc = "[] Find Files" },
+        { "<leader>fl", function() Snacks.picker.grep() end, desc = "[] Live Grep" },
+        { "<leader>fb", function() Snacks.picker.buffers() end, desc = "[] Buffers" },
+        { "<leader>fh", function() Snacks.picker.help() end, desc = "[] Help Tags" },
+        { "<leader>fg", function() Snacks.picker.git_files() end, desc = "[] Git Files" },
+        { "<leader>fj", function() Snacks.picker.jumps() end, desc = "[] Jumplist" },
+        { "<leader>fk", function() Snacks.picker.keymaps() end, desc = "[] Keymaps" },
+        {
+            "<leader>fq",
+            function()
+                vim.cmd("ccl")
+                Snacks.picker.qflist()
+            end,
+            desc = "[] Quickfix"
+        },
+        { "<leader>fc", function() Snacks.picker.registers() end, desc = "[] Clipboard" },
+        { "<leader>fs", function() Snacks.picker.smart() end, desc = "[] Smart" },
+        { "<leader>fm", function() Snacks.picker.spelling() end, desc = "[] Spelling Suggestion" },
+    },
     ---@module "snacks"
     ---@type snacks.Config
     opts = {
@@ -77,7 +96,18 @@ return {
             enabled = true,
         },
         picker = {
-            enabled = true
-        }
-    }
+            enabled = true,
+            layout = {
+                preset = "ivy",
+                layout = { height = 0.5 }
+            }
+        },
+        notify = {
+            enabled = true,
+        },
+    },
+    config = function(_, opts)
+        require("snacks").setup(opts)
+        vim.notify = Snacks.notifier
+    end,
 }
