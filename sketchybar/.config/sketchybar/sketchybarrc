@@ -12,7 +12,9 @@ PLUGIN_DIR="$CONFIG_DIR/plugins"
 # If you are looking for other colors, see the color picker:
 # https://felixkratz.github.io/SketchyBar/config/tricks#color-picker
 
-sketchybar --bar position=top height=32 color=0xfff1b1c26
+standardcolor=0xfff1b1c26 # tokyonight
+standardcolor=0xfff202028 # kanagawa
+sketchybar --bar position=top height=32 color=$standardcolor
 
 ##### Changing Defaults #####
 # We now change some default values, which are applied to all further items.
@@ -20,16 +22,16 @@ sketchybar --bar position=top height=32 color=0xfff1b1c26
 # https://felixkratz.github.io/SketchyBar/config/items
 
 default=(
-  padding_left=5
-  padding_right=5
-  icon.font="FiraCode Nerd Font:SemiBold:14.0"
-  label.font="FiraCode Nerd Font:SemiBold:14.0"
-  icon.color=0xffffffff
-  label.color=0xffffffff
-  icon.padding_left=4
-  icon.padding_right=4
-  label.padding_left=4
-  label.padding_right=4
+    padding_left=5
+    padding_right=5
+    icon.font="FiraCode Nerd Font:SemiBold:14.0"
+    label.font="FiraCode Nerd Font:SemiBold:14.0"
+    icon.color=0xffffffff
+    label.color=0xffffffff
+    icon.padding_left=4
+    icon.padding_right=4
+    label.padding_left=4
+    label.padding_right=4
 )
 sketchybar --default "${default[@]}"
 
@@ -64,10 +66,44 @@ done
 # only the properties deviating from the current defaults need to be set
 
 sketchybar --add item chevron left \
-           --set chevron icon= label.drawing=off \
-           --add item front_app left \
-           --set front_app icon.drawing=off script="$PLUGIN_DIR/front_app.sh" \
-           --subscribe front_app front_app_switched
+    --set chevron icon= label.drawing=off \
+    --add item front_app left \
+    --set front_app icon.drawing=off script="$PLUGIN_DIR/front_app.sh" \
+    --subscribe front_app front_app_switched
+
+sketchybar --add event aerospace_mode_change
+
+sketchybar --add item chevron2 left \
+    --set chevron2 icon= label.drawing=off \
+    --add item mode left \
+    --subscribe mode aerospace_mode_change mouse.exited mouse.clicked mouse.entered mouse.exited.global \
+    --set mode icon.drawing=off label=$($CONFIG_DIR/plugins/aerospace_mode.sh) \
+    background.color=0x44ffffff \
+    background.corner_radius=3 \
+    background.height=20 \
+    background.drawing=off \
+    padding_left=0 \
+    padding_right=0 \
+    icon.padding_left=0 \
+    icon.padding_right=0 \
+    label.padding_left=5 \
+    label.padding_right=7 \
+    popup.drawing=off \
+    y_offset=1 \
+    popup.background.border_width=1 \
+    popup.background.color=0xFF45475A \
+    popup.background.border_color=0xFF45475A \
+    script="$CONFIG_DIR/plugins/aerospace_mode.sh" \
+    click_script="sketchybar -m --set \$NAME popup.drawing=toggle"
+
+for mode in $(aerospace list-modes); do
+    sketchybar --add item "mode.${mode}" popup.mode \
+        --set "mode.${mode}" label="${mode}" \
+        padding_left=0 \
+        padding_right=5 \
+        label.padding_left=0 \
+        click_script="aerospace mode $mode; sketchybar -m --set mode popup.drawing=off; sketchybar --trigger aerospace_mode_change"
+done
 
 ##### Adding Right Items #####
 # In the same way as the left items we can add items to the right side.
@@ -81,15 +117,13 @@ sketchybar --add item chevron left \
 # https://felixkratz.github.io/SketchyBar/config/events
 
 sketchybar --add item clock right \
-           --set clock update_freq=10 icon=  script="$PLUGIN_DIR/clock.sh" \
-           --add item volume right \
-           --set volume script="$PLUGIN_DIR/volume.sh" \
-           --subscribe volume volume_change \
-           --add item battery right \
-           --set battery update_freq=120 script="$PLUGIN_DIR/battery.sh" \
-           --subscribe battery system_woke power_source_change
+    --set clock update_freq=10 icon= script="$PLUGIN_DIR/clock.sh" \
+    --add item volume right \
+    --set volume script="$PLUGIN_DIR/volume.sh" \
+    --subscribe volume volume_change \
+    --add item battery right \
+    --set battery update_freq=120 script="$PLUGIN_DIR/battery.sh" \
+    --subscribe battery system_woke power_source_change
 
 ##### Force all scripts to run the first time (never do this in a script) #####
 sketchybar --update
-
-
