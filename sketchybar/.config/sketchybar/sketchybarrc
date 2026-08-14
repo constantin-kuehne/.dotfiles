@@ -13,7 +13,7 @@ PLUGIN_DIR="$CONFIG_DIR/plugins"
 # https://felixkratz.github.io/SketchyBar/config/tricks#color-picker
 
 standardcolor=0xfff1b1c26 # tokyonight
-standardcolor=0xfff202028 # kanagawa
+standardcolor=0xfff1f1f28 # kanagawa
 sketchybar --bar position=top height=32 color=$standardcolor
 
 ##### Changing Defaults #####
