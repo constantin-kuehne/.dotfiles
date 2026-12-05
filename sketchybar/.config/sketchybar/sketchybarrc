@@ -1,24 +1,95 @@
-# This is a demo config to showcase some of the most important commands.
-# It is meant to be changed and configured, as it is intentionally kept sparse.
-# For a (much) more advanced configuration example see my dotfiles:
-# https://github.com/FelixKratz/dotfiles
+# ~/.config/sketchybar/sketchybarrc — bar layout.
+#
+# One section per element: what it shows, when it refreshes, and which plugin
+# drives it. Supporting files live next to this one:
+#
+#   plugins/      one script per item; sketchybar calls it with $NAME (and
+#                 $SENDER / $INFO / $BUTTON for subscribed events)
+#   colors.sh     kanagawa palette (light or dark, following macOS) + the bits
+#                 plugins share with this file
+#
+# Docs: https://felixkratz.github.io/SketchyBar/
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Setup
+# ══════════════════════════════════════════════════════════════════════════════
 
 PLUGIN_DIR="$CONFIG_DIR/plugins"
 
-##### Bar Appearance #####
-# Configuring the general appearance of the bar.
-# These are only some of the options available. For all options see:
+# Palette ($WHITE, $GRAY, $GREEN, ...), aerospace_mode_color() and $POPUP_ROW.
+# Anything the plugins also need lives there rather than here, because a plugin
+# runs as its own process and cannot see variables set in this file.
+#
+# Light or dark is pinned here, once per load (see "Light / dark" in colors.sh):
+# clearing the record makes colors.sh ask macOS afresh, and its answer is then
+# recorded for the plugins.
+rm -f "$HOME/.cache/sketchybar-theme"
+source "$CONFIG_DIR/colors.sh"
+mkdir -p "${THEME_FILE%/*}" && printf '%s\n' "$THEME" >"$THEME_FILE"
+
+# fzf cannot tell a light terminal from a dark one (it always starts in its
+# dark scheme), and nothing else on this machine notices macOS switching, so the
+# bar keeps fzf in step as well: FZF_DEFAULT_OPTS_FILE (.zshrc, .tmux.conf)
+# points at this file, and fzf reads it on every launch.
+if [ "$THEME" = light ]; then
+    # Modus operandi: text in the terminal's own black on its own white, the
+    # current line on modus' completion blue, matches in its blue.
+    printf '%s\n' '--color=fg:-1,bg:-1,fg+:-1,bg+:#c0deff,hl:#0031a9,hl+:#0031a9,info:#595959,prompt:#531ab6,pointer:#a60000,marker:#006800,spinner:#531ab6,header:#005e8b,border:#9f9f9f,label:-1,selected-bg:#e0e0e0' \
+        >"$HOME/.cache/fzf-theme"
+else
+    printf '%s\n' '--color=dark' >"$HOME/.cache/fzf-theme" # fzf's own default
+fi
+
+
+# The workspace chips and the mode rows are built by looping over what aerospace
+# reports, and an empty answer does not degrade gracefully: the loops run zero
+# times and the bar comes up with no chips and no mode menu at all, staying that
+# way until someone reloads by hand. aerospace normally replies in ~15ms, but it
+# is not guaranteed to be up -- sketchybar is its child, yet a reload, a wake, or
+# a login where the server is still coming up can all land early.
+#
+# So retry briefly for a non-empty answer instead of trusting the first call. In
+# the normal case the first attempt succeeds and this costs nothing; in the bad
+# case it waits up to 2s rather than producing a broken bar.
+aerospace_retry() { # aerospace_retry <args...> -> stdout, or empty after ~2s
+    local out i=0
+    while [ "$i" -lt 20 ]; do
+        out="$(aerospace "$@" 2>/dev/null)"
+        if [ -n "$out" ]; then
+            printf '%s\n' "$out"
+            return 0
+        fi
+        sleep 0.1
+        i=$((i + 1))
+    done
+    return 1
+}
+
+
+# ── One call ──────────────────────────────────────────────────────────────────
+# Everything below is collected into $bar and handed to sketchybar in a single
+# call under Start, not one `sketchybar` call per item. Each call is a process
+# start, a round trip to the bar, and a re-layout and redraw that the bar puts
+# on screen: at ~36 calls, a reload visibly assembled itself item by item over
+# ~300ms. One call takes ~12ms, and the bar goes from empty to finished in one
+# frame.
+#
+# For the same reason, items whose state is already known here -- the
+# workspace chips, the mode, the clock -- are painted as they are created
+# instead of coming up blank and filling in once `--update` runs their scripts.
+
+bar=()
+
+
+# ── Bar ───────────────────────────────────────────────────────────────────────
 # https://felixkratz.github.io/SketchyBar/config/bar
-# If you are looking for other colors, see the color picker:
-# https://felixkratz.github.io/SketchyBar/config/tricks#color-picker
 
-standardcolor=0xfff1b1c26 # tokyonight
-standardcolor=0xfff1f1f28 # kanagawa
-sketchybar --bar position=top height=32 color=$standardcolor
+bar+=(--bar position=top height=32 color=$BAR_COLOR)
 
-##### Changing Defaults #####
-# We now change some default values, which are applied to all further items.
-# For a full list of all available item properties see:
+
+# ── Item defaults ─────────────────────────────────────────────────────────────
+# Applied to every item added below, so each item only sets what deviates.
 # https://felixkratz.github.io/SketchyBar/config/items
 
 default=(
@@ -26,104 +97,322 @@ default=(
     padding_right=5
     icon.font="FiraCode Nerd Font:SemiBold:14.0"
     label.font="FiraCode Nerd Font:SemiBold:14.0"
-    icon.color=0xffffffff
-    label.color=0xffffffff
+    icon.color=$WHITE
+    label.color=$WHITE
     icon.padding_left=4
     icon.padding_right=4
     label.padding_left=4
     label.padding_right=4
 )
-sketchybar --default "${default[@]}"
+bar+=(--default "${default[@]}")
 
-sketchybar --add event aerospace_workspace_change
 
-##### Adding Mission Control Space Indicators #####
-# Let's add some mission control spaces:
-# https://felixkratz.github.io/SketchyBar/config/components#space----associate-mission-control-spaces-with-an-item
-# to indicate active and available mission control spaces.
+# ── Popup chrome ──────────────────────────────────────────────────────────────
+# Every dropdown (aerospace modes, vpn, slurm, gpus) uses this so they read as
+# one family. The matching row padding is $POPUP_ROW in colors.sh — it lives
+# there because vpn.sh builds its own rows and needs it too.
 
-for sid in $(aerospace list-workspaces --all); do
-    sketchybar --add item space.$sid left \
-        --subscribe space.$sid aerospace_workspace_change \
-        --set space.$sid \
-        background.color=0x44ffffff \
-        background.corner_radius=3 \
-        background.height=20 \
-        background.drawing=off \
-        padding_left=0 \
-        padding_right=0 \
-        icon.padding_left=0 \
-        icon.padding_right=0 \
-        label.padding_left=5 \
-        label.padding_right=7 \
-        label="$sid" \
-        click_script="aerospace workspace $sid" \
-        script="$CONFIG_DIR/plugins/aerospace.sh $sid"
-done
+POPUP_STYLE=(
+    popup.background.color=$BAR_COLOR
+    popup.background.border_width=1
+    popup.background.border_color=$SURFACE
+    popup.background.corner_radius=4
+    popup.y_offset=2
+)
 
-##### Adding Left Items #####
-# We add some regular items to the left side of the bar, where
-# only the properties deviating from the current defaults need to be set
 
-sketchybar --add item chevron left \
-    --set chevron icon= label.drawing=off \
-    --add item front_app left \
-    --set front_app icon.drawing=off script="$PLUGIN_DIR/front_app.sh" \
-    --subscribe front_app front_app_switched
-
-sketchybar --add event aerospace_mode_change
-
-sketchybar --add item chevron2 left \
-    --set chevron2 icon= label.drawing=off \
-    --add item mode left \
-    --subscribe mode aerospace_mode_change mouse.exited mouse.clicked mouse.entered mouse.exited.global \
-    --set mode icon.drawing=off label=$($CONFIG_DIR/plugins/aerospace_mode.sh) \
-    background.color=0x44ffffff \
-    background.corner_radius=3 \
-    background.height=20 \
-    background.drawing=off \
-    padding_left=0 \
-    padding_right=0 \
-    icon.padding_left=0 \
-    icon.padding_right=0 \
-    label.padding_left=5 \
-    label.padding_right=7 \
-    popup.drawing=off \
-    y_offset=1 \
-    popup.background.border_width=1 \
-    popup.background.color=0xFF45475A \
-    popup.background.border_color=0xFF45475A \
-    script="$CONFIG_DIR/plugins/aerospace_mode.sh" \
-    click_script="sketchybar -m --set \$NAME popup.drawing=toggle"
-
-for mode in $(aerospace list-modes); do
-    sketchybar --add item "mode.${mode}" popup.mode \
-        --set "mode.${mode}" label="${mode}" \
-        padding_left=0 \
-        padding_right=5 \
-        label.padding_left=0 \
-        click_script="aerospace mode $mode; sketchybar -m --set mode popup.drawing=off; sketchybar --trigger aerospace_mode_change"
-done
-
-##### Adding Right Items #####
-# In the same way as the left items we can add items to the right side.
-# Additional position (e.g. center) are available, see:
-# https://felixkratz.github.io/SketchyBar/config/items#adding-items-to-sketchybar
-
-# Some items refresh on a fixed cycle, e.g. the clock runs its script once
-# every 10s. Other items respond to events they subscribe to, e.g. the
-# volume.sh script is only executed once an actual change in system audio
-# volume is registered. More info about the event system can be found here:
+# ── Events ────────────────────────────────────────────────────────────────────
+# Custom events, triggered with `sketchybar --trigger <name>`. Items subscribe
+# to them below so they only re-render when something actually changed.
 # https://felixkratz.github.io/SketchyBar/config/events
 
-sketchybar --add item clock right \
-    --set clock update_freq=10 icon= script="$PLUGIN_DIR/clock.sh" \
-    --add item volume right \
-    --set volume script="$PLUGIN_DIR/volume.sh" \
-    --subscribe volume volume_change \
-    --add item battery right \
-    --set battery update_freq=120 script="$PLUGIN_DIR/battery.sh" \
-    --subscribe battery system_woke power_source_change
+bar+=(--add event aerospace_workspace_change)
+bar+=(--add event aerospace_mode_change)
+bar+=(--add event vpn_change)
 
-##### Force all scripts to run the first time (never do this in a script) #####
+# Deliberately NOT bound here: com.apple.screenIsUnlocked / screensaver.didstop.
+# Locking the screen does not end the session, and nothing can change behind the
+# login window -- no app switch, no workspace change, no mode change -- so there
+# is nothing stale to repaint when it comes back. Subscribing to them bought
+# only a visible teardown and rebuild of the bar on every unlock.
+#
+# Note also that `--add event <name> <notification>` is not idempotent: each
+# reload registers another observer for the same notification and they
+# accumulate, so one unlock fired the handler once per reload.
+
+
+# ── wake ──────────────────────────────────────────────────────────────────────
+# Invisible: it draws nothing and takes no space. It exists to own system_woke
+# and display_change, and to repaint the whole bar when either fires -- the
+# event-driven items (workspaces, front_app, mode, volume) have no other reason
+# to redraw, so without this they keep showing pre-sleep state, and a display
+# change can leave the bar window itself laid out for a screen that is gone.
+
+bar+=(--add item wake q
+    --set wake drawing=off script="$PLUGIN_DIR/wake.sh"
+    --subscribe wake system_woke display_change)
+
+
+# ── appearance ────────────────────────────────────────────────────────────────
+# Invisible, like wake. Checks every 2s whether macOS has switched between light
+# and dark, and if so reloads the bar so every item is rebuilt from the other
+# palette. It polls rather than listening for the switch for the observer reason
+# under Events above -- appearance.sh has the details.
+
+bar+=(--add item appearance q
+    --set appearance drawing=off update_freq=2 script="$PLUGIN_DIR/appearance.sh")
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Left side
+#
+# Left items are laid out left-to-right in the order they are added, so the
+# sections below read the same way the bar does:
+#
+#   [ 1 2 3 … ❯ front_app ❯ mode ]
+# ══════════════════════════════════════════════════════════════════════════════
+
+# ── workspaces ────────────────────────────────────────────────────────────────
+# One item per aerospace workspace; clicking one switches to it. The chips are
+# painted here as they are created (paint_workspaces in colors.sh), and after
+# that by the invisible `spaces` item below whenever the workspace changes.
+#
+# One aerospace call answers both "which workspaces" and "which is focused".
+sids=""
+focused=""
+while read -r sid is_focused; do
+    [ -n "$sid" ] || continue
+    sids="${sids:+$sids }$sid"
+    [ "$is_focused" = true ] && focused="$sid"
+done <<<"$(aerospace_retry list-workspaces --all \
+    --format '%{workspace} %{workspace-is-focused}')"
+
+for sid in $sids; do
+    bar+=(--add item space.$sid left
+        --set space.$sid
+        background.corner_radius=3
+        background.height=20
+        background.drawing=off
+        padding_left=0
+        padding_right=0
+        icon.padding_left=0
+        icon.padding_right=0
+        label.padding_left=5
+        label.padding_right=7
+        label="$sid"
+        click_script="aerospace workspace $sid")
+done
+
+PAINT=()
+paint_workspaces "$focused" $sids
+bar+=("${PAINT[@]}")
+
+# Invisible, like wake: draws nothing and takes no space. It repaints every chip
+# in one call when aerospace reports a workspace change -- one process and one
+# redraw per switch, where a script on each chip meant ten of each, landing
+# one after another.
+bar+=(--add item spaces q
+    --set spaces drawing=off script="$PLUGIN_DIR/aerospace.sh $sids"
+    --subscribe spaces aerospace_workspace_change)
+
+
+# ── chevron ───────────────────────────────────────────────────────────────────
+# Separator between the workspaces and the focused app.
+
+bar+=(--add item chevron left
+    --set chevron icon= icon.color=$GRAY label.drawing=off)
+
+
+# ── front_app ─────────────────────────────────────────────────────────────────
+# Name of the focused application. Draws no icon, so the label carries the
+# accent colour. Event-driven: no polling.
+
+bar+=(--add item front_app left
+    --set front_app icon.drawing=off script="$PLUGIN_DIR/front_app.sh"
+    --subscribe front_app front_app_switched)
+
+
+# ── chevron2 ──────────────────────────────────────────────────────────────────
+# Separator between the focused app and the aerospace mode.
+
+bar+=(--add item chevron2 left
+    --set chevron2 icon= icon.color=$GRAY label.drawing=off)
+
+
+# ── mode ──────────────────────────────────────────────────────────────────────
+# Current aerospace mode, distinguished by label colour alone (see
+# aerospace_mode_color in colors.sh). Click opens a menu to switch mode.
+
+bar+=(--add item mode left
+    --subscribe mode aerospace_mode_change mouse.clicked mouse.exited.global
+    --set mode icon.drawing=off
+    background.corner_radius=3
+    background.height=20
+    background.drawing=off
+    padding_left=0
+    padding_right=0
+    icon.padding_left=0
+    icon.padding_right=0
+    label.padding_left=5
+    label.padding_right=7
+    popup.drawing=off
+    "${POPUP_STYLE[@]}"
+    popup.align=left
+    script="$CONFIG_DIR/plugins/aerospace_mode.sh"
+    click_script="sketchybar -m --set \$NAME popup.drawing=toggle")
+
+# Popup: a dim header row, then one colour-coded row per mode -- the same shape
+# as the vpn/slurm/gpu dropdowns. The dots (filled = active, hollow = idle) and
+# the mode label are painted here, then by aerospace_mode.sh whenever the mode
+# changes.
+
+bar+=(--add item mode.head popup.mode
+    --set mode.head icon="" label="aerospace mode" label.color=$GRAY
+    "${POPUP_ROW[@]}" click_script="")
+
+modes="$(aerospace_retry list-modes)"
+for mode in $modes; do
+    bar+=(--add item "mode.${mode}" popup.mode
+        --set "mode.${mode}" label="$(printf '%-8s' "$mode")"
+        "${POPUP_ROW[@]}"
+        click_script="aerospace mode $mode; sketchybar -m --set mode popup.drawing=off; sketchybar --trigger aerospace_mode_change")
+done
+
+PAINT=()
+paint_mode mode "$(aerospace list-modes --current 2>/dev/null)" $modes
+bar+=("${PAINT[@]}")
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Right side
+#
+# Right items are laid out right-to-left in the order they are added: the first
+# one added sits furthest right. The sections below therefore read from the
+# right edge inwards, i.e. the reverse of how the bar looks:
+#
+#   [ slurm | gpus ❯ vpn ❯ battery | volume | meeting | clock ]
+#      last                                        first
+#
+# Items either poll on a timer (update_freq) or wake on an event they subscribe
+# to — volume, for instance, only runs when the system volume actually changes.
+#
+# The cluster group (chevron4, gpus, slurm) is gated on the VPN: there is no
+# route to the cluster without it, so those three start hidden and vpn.sh
+# shows them once a configuration is connected. They also check for
+# themselves and skip their SSH poll while it is down -- see vpn_online() in
+# colors.sh.
+# ══════════════════════════════════════════════════════════════════════════════
+
+# ── clock ─────────────────────────────────────────────────────────────────────
+# Click opens a month grid (Monday first, today bracketed). It is drawn from
+# the system clock alone -- no calendar data, so no privacy permissions.
+
+# The label is filled in here, in clock.sh's format, so the right half of the
+# bar does not shift sideways when clock.sh first runs.
+bar+=(--add item clock right
+    --set clock update_freq=10 icon= icon.color=$BLUE
+        label="$(date '+%Y-%m-%d %H:%M')"
+        script="$PLUGIN_DIR/clock.sh"
+        "${POPUP_STYLE[@]}"
+        popup.align=right
+    --subscribe clock mouse.clicked mouse.exited.global)
+
+
+# ── volume ────────────────────────────────────────────────────────────────────
+# Icon changes with the level and greys out when muted. Event-driven.
+
+bar+=(--add item volume right
+    --set volume script="$PLUGIN_DIR/volume.sh"
+    --subscribe volume volume_change)
+
+
+# ── battery ───────────────────────────────────────────────────────────────────
+# Icon colour tracks the charge (green → yellow → orange → red, aqua while
+# charging). Polls slowly, and re-checks on wake and on power source changes.
+
+bar+=(--add item battery right
+    --set battery update_freq=120 script="$PLUGIN_DIR/battery.sh"
+    --subscribe battery system_woke power_source_change)
+
+
+# ── chevron3 ──────────────────────────────────────────────────────────────────
+# Separator between the vpn item and the system readouts, matching chevron4.
+# Added before vpn so that it lands to its right (see the ordering note above).
+
+bar+=(--add item chevron3 right
+    --set chevron3 icon= icon.color=$GRAY label.drawing=off
+        padding_left=0 padding_right=0 icon.padding_right=7)
+
+
+# ── vpn ───────────────────────────────────────────────────────────────────────
+# Tunnelblick status: green connected, yellow connecting, grey off. The label
+# sits in a fixed-width box so the item never resizes as the state changes.
+#   left click → open/close the popup      right click → force a refresh
+# Popup rows connect/disconnect the configuration they name.
+#
+# The tick costs ~0.34s, nearly all of it the tunnelblickctl call, so it is the
+# most expensive thing the bar does on a timer. 30s rather than 15s halves that;
+# the real transitions arrive on the events below, and the only thing the slower
+# poll delays is how quickly a connecting → connected flip is noticed.
+
+bar+=(--add item vpn right
+    --set vpn update_freq=30 script="$PLUGIN_DIR/vpn.sh"
+        "${POPUP_STYLE[@]}"
+        popup.align=right
+    --subscribe vpn system_woke wifi_change vpn_change
+        mouse.clicked mouse.exited.global)
+
+
+# ── chevron4 ──────────────────────────────────────────────────────────────────
+# Separator opening the cluster group, the way chevron/chevron2 do on the left.
+
+bar+=(--add item chevron4 right
+    --set chevron4 icon= icon.color=$GRAY label.drawing=off
+        drawing=off
+        padding_left=7 padding_right=0 icon.padding_right=7)
+
+
+# ── gpus ──────────────────────────────────────────────────────────────────────
+# GPU allocation across the cluster's GPU nodes; popup lists them per type.
+# Polls over SSH in the background and renders from a cache, so a slow or
+# absent connection never stalls the bar.
+#   left click → open/close the popup      right click → force a refresh
+# See Sketchybar/README.md in the hpi-slurm-widgets repo.
+
+bar+=(--add item gpus right
+    --set gpus update_freq=180
+        drawing=off
+        script="$CONFIG_DIR/plugins/gpu_grid.sh"
+        icon.color=$GRAY
+        padding_left=2 padding_right=0
+        "${POPUP_STYLE[@]}"
+        popup.align=right
+    --subscribe gpus mouse.clicked mouse.exited.global system_woke)
+
+
+# ── slurm ─────────────────────────────────────────────────────────────────────
+# Your live SLURM queue (running / pending counts); popup lists the jobs, and
+# clicking a row copies its job id. Same background-poll behaviour as gpus.
+
+bar+=(--add item slurm right
+    --set slurm update_freq=60
+        drawing=off
+        script="$CONFIG_DIR/plugins/slurm_jobs.sh"
+        icon.color=$GRAY
+        padding_left=6 padding_right=2
+        "${POPUP_STYLE[@]}"
+        popup.align=right
+    --subscribe slurm mouse.clicked mouse.exited.global system_woke)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Start
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Create and paint everything in one go (see "One call" under Setup).
+sketchybar "${bar[@]}"
+
+# Then run every item's script once, for what this file could not paint itself
+# (battery, vpn, ...). Never do this from inside a plugin — it would re-render
+# every other item.
 sketchybar --update
