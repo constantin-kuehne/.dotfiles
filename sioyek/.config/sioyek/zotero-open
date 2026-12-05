@@ -1,0 +1,13 @@
+#!/bin/sh
+# Sioyek keys `gZ` (= _zotero_open) and `gL` (= _zotero_show): sync the open PDF with Zotero, then show it in Zotero —
+# in Zotero's own reader at the current page (gZ) or as the item in your library (gL). Local only.
+# Args: [--select] %{sioyek_path} %{offset_y_document} %{file_path}  (the PDF path may arrive split at spaces → re-joined)
+MODE=""; [ "$1" = "--select" ] && { MODE="--select"; shift; }
+SIOYEK="$1"; OFFSET="$2"; shift 2
+FILE=$(printf '%s' "$*" | sed -e "s/^[\"']//" -e "s/[\"']\$//")
+LOG="$HOME/Library/Logs/sioyeksync.log"
+{ printf '\n== %s  open %s %s (offset %s)\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$MODE" "$FILE" "$OFFSET"
+  "$HOME/.dotfiles/sioyek/.config/sioyek/.venv/bin/python" -I \
+    "$HOME/Library/Mobile Documents/iCloud~md~obsidian/Documents/Notes/04_research/_system/sioyeksync.py" \
+    open --file "$FILE" --offset-y "$OFFSET" --notify "$SIOYEK" $MODE
+} >>"$LOG" 2>&1

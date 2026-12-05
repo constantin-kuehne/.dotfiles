@@ -1,0 +1,12 @@
+#!/bin/sh
+# Sioyek key `gz` (= _zotero_sync in prefs_user.config): sync the open PDF's annotations with Zotero, both ways,
+# on this Mac only. Tool + docs: ~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Notes/04_research/_system/sioyeksync.py
+# Args: %{sioyek_path} %{file_path}. Sioyek may split the PDF path at spaces, so everything after $1 is re-joined.
+SIOYEK="$1"; shift
+FILE=$(printf '%s' "$*" | sed -e "s/^[\"']//" -e "s/[\"']\$//")
+LOG="$HOME/Library/Logs/sioyeksync.log"
+{ printf '\n== %s  %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$FILE"
+  "$HOME/.dotfiles/sioyek/.config/sioyek/.venv/bin/python" -I \
+    "$HOME/Library/Mobile Documents/iCloud~md~obsidian/Documents/Notes/04_research/_system/sioyeksync.py" \
+    sync --file "$FILE" --notify "$SIOYEK"
+} >>"$LOG" 2>&1
