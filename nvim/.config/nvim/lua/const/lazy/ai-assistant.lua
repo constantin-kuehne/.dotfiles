@@ -23,7 +23,19 @@ return {
                 enabled = false
             },
             checkbox = {
-                enabled = true
+                enabled = true,
+                custom = {
+                    todo = { raw = '[-]', rendered = '󰥔 ', highlight = 'RenderMarkdownTodo', scope_highlight = nil },
+                    tilde = { raw = "[~]", rendered = "󰰱 ", highlight = "obsidiantilde", scope_highlight = nil },
+                    important = { raw = "[!]", rendered = " ", highlight = "obsidianimportant", scope_highlight = nil },
+                    error = { raw = "[>]", rendered = " ", highlight = "obsidianrightarrow", scope_highlight = nil },
+                },
+            },
+            win_options = {
+                conceallevel = {
+                    default = 2,
+                    rendered = 2
+                }
             },
             ignore = function(bufnr)
                 local function is_buf_in_floating_win(bufnr)
@@ -38,155 +50,14 @@ return {
                     end
                     return false
                 end
-                return is_buf_in_floating_win(bufnr)
-            end
-
+                return is_buf_in_floating_win(bufnr) or is_obsidian_vault()
+            end,
         },
         ft = { "markdown", "Avante", "codecompanion" },
-    },
-    {
-        "folke/sidekick.nvim",
-        cmd = "Sidekick",
-        cond = function()
-            return not vim.g.remote_neovim_host
-        end,
-        opts = {
-            -- add any options here
-            cli = {
-                mux = {
-                    backend = "tmux",
-                    enabled = true,
-                    create = "split",
-                    split = {
-                        vertical = true, -- vertical or horizontal split
-                        size = 0.4,      -- size of the split (0-1 for percentage)
-                    },
-                },
-            },
-            nes = {
-                enabled = true,
-            }
-        },
-        keys = {
-            {
-                "<tab>",
-                function()
-                    -- if there is a next edit, jump to it, otherwise apply it if any
-                    if not require("sidekick").nes_jump_or_apply() then
-                        return "<Tab>" -- fallback to normal tab
-                    end
-                end,
-                expr = true,
-                desc = "Goto/Apply Next Edit Suggestion",
-            },
-            {
-                "<c-.>",
-                function() require("sidekick.cli").toggle() end,
-                desc = "Sidekick Toggle",
-                mode = { "n", "t", "i", "x" },
-            },
-            {
-                "<leader>aa",
-                function() require("sidekick.cli").toggle() end,
-                desc = "Sidekick Toggle CLI",
-            },
-            {
-                "<leader>as",
-                function() require("sidekick.cli").select() end,
-                -- Or to select only installed tools:
-                -- require("sidekick.cli").select({ filter = { installed = true } })
-                desc = "Select CLI",
-            },
-            {
-                "<leader>ad",
-                function() require("sidekick.cli").close() end,
-                desc = "Detach a CLI Session",
-            },
-            {
-                "<leader>at",
-                function() require("sidekick.cli").send({ msg = "{this}" }) end,
-                mode = { "x", "n" },
-                desc = "Send This",
-            },
-            {
-                "<leader>af",
-                function() require("sidekick.cli").send({ msg = "{file}" }) end,
-                desc = "Send File",
-            },
-            {
-                "<leader>av",
-                function() require("sidekick.cli").send({ msg = "{selection}" }) end,
-                mode = { "x" },
-                desc = "Send Visual Selection",
-            },
-            {
-                "<leader>ap",
-                function() require("sidekick.cli").prompt() end,
-                mode = { "n", "x" },
-                desc = "Sidekick Select Prompt",
-            },
-            -- Example of a keybinding to open Claude directly
-            {
-                "<leader>ac",
-                function() require("sidekick.cli").toggle({ name = "claude", focus = true }) end,
-                desc = "Sidekick Toggle Claude",
-            },
-        },
-    },
-    {
-        "olimorris/codecompanion.nvim",
-        enabled = false,
-        dependencies = {
-            "nvim-lua/plenary.nvim",
-            "nvim-treesitter/nvim-treesitter",
-        },
-        opts = {
-            adapters = {
-                http = {
-                    gemini = function()
-                        return require("codecompanion.adapters").extend("gemini", {
-                            env = {
-                                api_key = "cmd:pass show gemini-api"
-                            }
-                        })
-                    end
-                }
-            },
-            strategies = {
-                chat = {
-                    adapter = "gemini",
-                },
-                inline = {
-                    adapter = "gemini",
-                    keymaps = {
-                        accept_change = {
-                            modes = { n = "ga" },
-                            description = "Accept the suggested change",
-                        },
-                        reject_change = {
-                            modes = { n = "gr" },
-                            description = "Reject the suggested change",
-                        },
-                    },
-                },
-            },
-            display = {
-                chat = {
-                    window = {
-                        position = "right",
-                        width = 0.35,
-                    },
-                },
-            },
-        },
         config = function(_, opts)
-            require("codecompanion").setup(opts)
-            vim.keymap.set({ "n", "v" }, "<leader>aa", "<cmd>CodeCompanionChat<cr>",
-                { noremap = true, silent = true, desc = "Open CodeCompanion" })
-            vim.keymap.set("n", "<leader>ae", "<cmd>CodeCompanion<cr>",
-                { noremap = true, silent = true, desc = "Open CodeCompanion Inline" })
-            vim.keymap.set("v", "<leader>ae", ":'<,'>CodeCompanion<cr>",
-                { noremap = true, silent = true, desc = "Open CodeCompanion Inline" })
+            require("render-markdown").setup(opts)
+            vim.api.nvim_set_hl(0, '@markup.strong', { link = 'Function' })
+            vim.api.nvim_set_hl(0, '@markup.italic', { link = 'Keyword' })
         end,
     },
     {
