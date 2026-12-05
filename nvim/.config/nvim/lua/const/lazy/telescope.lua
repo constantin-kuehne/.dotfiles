@@ -6,10 +6,12 @@ return {
     },
     config = function()
         local telescope = require("telescope")
+        local actions = require("telescope.actions")
+        local action_state = require("telescope.actions.state")
 
         telescope.setup({
             defaults = require('telescope.themes').get_ivy({
-                file_ignore_patterns = { ".git/", "venv", "__pycache__", "wandb" }
+                file_ignore_patterns = { ".git/", "venv", "__pycache__", "wandb" },
             }),
             extensions = {
                 fzf = {

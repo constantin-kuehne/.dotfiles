@@ -4,6 +4,7 @@ return {
         "mfussenegger/nvim-dap",
         "mason-org/mason.nvim",
         "jay-babu/mason-nvim-dap.nvim",
+        "nvim-neotest/nvim-nio"
     },
     lazy = true,
     cmd = {
@@ -29,7 +30,8 @@ return {
         "DapUIToggle",
     },
     config = function()
-        --- @type MasonNvimDapSettings
+        ---@module "mason-nvim-dap"
+        ---@type MasonNvimDapSettings
         require("mason-nvim-dap").setup({
             automatic_installation = false,
             ensure_installed = { "python" },
@@ -41,12 +43,15 @@ return {
                         local new_configs = {}
                         for _, c in ipairs(configs) do
                             local new_c = vim.tbl_deep_extend("force", config.configurations[1], c)
-                            new_c = setmetatable(new_c, {
-                                __call = function()
-                                    debug.setupvalue(getmetatable(c).__call, 1, new_c)     -- this is very hacky but works (I replace the deepcopy of the original config with the new one)
-                                    return getmetatable(c).__call()
-                                end
-                            })
+                            local mt = getmetatable(c)
+                            if mt ~= nil then
+                                new_c = setmetatable(new_c, {
+                                    __call = function()
+                                        debug.setupvalue(getmetatable(c).__call, 1, new_c) -- this is very hacky but works (I replace the deepcopy of the original config with the new one)
+                                        return getmetatable(c).__call()
+                                    end
+                                })
+                            end
                             table.insert(new_configs, new_c)
                         end
                         return new_configs
@@ -54,6 +59,20 @@ return {
                     require("mason-nvim-dap").default_setup(config)
                 end,
                 python = function(config)
+                    local original_adapter = config.adapters
+                    config.adapters = function(cb, launch_config)
+                        if launch_config.request == "attach" then
+                            local port = (launch_config.connect or launch_config).port
+                            local host = (launch_config.connect or launch_config).host or "127.0.0.1"
+                            cb({
+                                type = "server",
+                                port = port,
+                                host = host,
+                            })
+                        else
+                            cb(original_adapter)
+                        end
+                    end
                     config.configurations[1].justMyCode = false
                     config.configurations[1].env = { PYTHONPATH = "${workspaceFolder}" }
                     config.configurations[1].cwd = "${workspaceFolder}"
@@ -65,12 +84,15 @@ return {
                         for _, c in ipairs(configs) do
                             if c.type == "python" then
                                 local new_c = vim.tbl_deep_extend("force", config.configurations[1], c)
-                                new_c = setmetatable(new_c, {
-                                    __call = function()
-                                        debug.setupvalue(getmetatable(c).__call, 1, new_c) -- this is very hacky but works (I replace the deepcopy of the original config with the new one)
-                                        return getmetatable(c).__call()
-                                    end
-                                })
+                                local mt = getmetatable(c)
+                                if mt ~= nil then
+                                    new_c = setmetatable(new_c, {
+                                        __call = function()
+                                            debug.setupvalue(mt.__call, 1, new_c) -- this is very hacky but works (I replace the deepcopy of the original config with the new one)
+                                            return getmetatable(c).__call()
+                                        end
+                                    })
+                                end
                                 table.insert(new_configs, new_c)
                             end
                         end
@@ -126,11 +148,11 @@ return {
         vim.fn.sign_define("DapBreakpointRejected", { text = "", texthl = "DiagnosticSignError" })
 
 
-        -- dap.listeners.before.event_terminated.dapui_config = function()
-        --     dapui.close()
-        -- end
-        -- dap.listeners.before.event_exited.dapui_config = function()
-        --     dapui.close()
-        -- end
+        dap.listeners.before.event_terminated.dapui_config = function()
+            dapui.close()
+        end
+        dap.listeners.before.event_exited.dapui_config = function()
+            dapui.close()
+        end
     end
 }

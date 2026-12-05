@@ -1,4 +1,4 @@
-local function is_obsidian_vault()
+function is_obsidian_vault()
     local path = vim.fn.getcwd()
     local stat = vim.loop.fs_stat(path .. "/.obsidian")
     return stat and stat.type == "directory"
@@ -6,7 +6,7 @@ end
 
 return {
     {
-        "epwalsh/obsidian.nvim",
+        "obsidian-nvim/obsidian.nvim",
         version = "*", -- recommended, use latest release instead of latest commit
         lazy = true,
         ft = "markdown",
@@ -30,16 +30,19 @@ return {
             --     "BufReadPre /Users/constantinkuehne/Library/Mobile Documents/iCloud~md~obsidian/Documents/**/*.md",
             --     "BufReadPre oil:///Users/constantinkuehne/Library/Mobile Documents/iCloud~md~obsidian/Documents/Notes/",
         },
-        enabled = function()
-            return is_obsidian_vault()
-        end,
+        -- cond = function()
+        --     return is_obsidian_vault()
+        -- end,
         dependencies = {
             -- Required.
             "nvim-lua/plenary.nvim",
 
             -- see below for full list of optional dependencies 👇
         },
+        ---@module 'obsidian'
+        ---@type obsidian.config
         opts = {
+            legacy_commands = false,
             daily_notes = {
                 folder = "dailies",
                 date_format = "%Y-%m-%d",
@@ -47,7 +50,8 @@ return {
                 template = nil
             },
             ui = {
-                enable = false
+                enable = true,
+                conceallevel = 2
             },
             workspaces = {
                 {
@@ -61,42 +65,54 @@ return {
                 {
                     name = "notes",
                     path = "/Users/constantinkuehne/Library/Mobile Documents/iCloud~md~obsidian/Documents/Notes",
+                    overrides = {
+                        daily_notes = { folder = "01_dailies" },
+                        templates = {
+                            folder = "templates",
+                            customizations = {
+                                email       = { notes_subdir = "02_emails" },
+                                email_de    = { notes_subdir = "02_emails" },
+                                meeting     = { notes_subdir = "05_master_thesis" },
+                                application = { notes_subdir = "03_future/01_application_notes" },
+                                topic       = { notes_subdir = "04_research/topics" },
+                            },
+                        },
+                    },
                 },
                 {
                     name = "master_thesis",
-                    path = "/Users/constantinkuehne/Library/CloudStorage/OneDrive-Personal/Uni/Master/Semester5/Masterarbeit/Notes"
+                    path =
+                    "/Users/constantinkuehne/Library/CloudStorage/OneDrive-Personal/Uni/Master/Semester5/Masterarbeit/MasterThesisNotes"
                 }
             },
-
-            -- see below for full list of options 👇
+            picker = {
+                name = "snacks.picker"
+            },
+            link = {
+                auto_update = true
+            }
         },
         config = function(_, opts)
+            opts.note_id_func = require("obsidian.builtin").title_id
             require("obsidian").setup(opts)
 
-            vim.keymap.set("n", "<leader>of", "<cmd>ObsidianQuickSwitch<CR>", { desc = "Quick Switch" })
-            vim.keymap.set("n", "<leader>od", "<cmd>ObsidianToday<CR>", { desc = "Open Daily Note" })
-            vim.keymap.set("n", "<leader>ot", "<cmd>ObsidianTemplate<CR>", { desc = "Insert Template" })
-            vim.keymap.set("n", "<leader>ol", "<cmd>ObsidianFollowLink<CR>", { desc = "Follow Link" })
+            vim.keymap.set("n", "<leader>of", "<cmd>Obsidian quick_switch<CR>", { desc = "Quick Switch" })
+            vim.keymap.set("n", "<leader>od", "<cmd>Obsidian today<CR>", { desc = "Open Daily Note" })
+            vim.keymap.set("n", "<leader>ot", "<cmd>Obsidian template<CR>", { desc = "Insert Template" })
+            vim.keymap.set("n", "<leader>ol", "<cmd>Obsidian follow_link<CR>", { desc = "Follow Link" })
 
             vim.keymap.set("n", "<leader>n", "<cmd>edit " .. vim.env.NOTES_PATH .. "/ToDos.md<CR>",
                 { desc = "Open ToDos.md" })
 
-
-            vim.api.nvim_create_autocmd("FileType", {
-                pattern = "markdown",
+            vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter" }, {
+                pattern = "*.md",
                 callback = function()
                     if is_obsidian_vault() then
-                        local plugin_name = "render-markdown"
-                        require("lazy.core.loader").disable_rtp_plugin(plugin_name)
-
-                        vim.opt_local.conceallevel = 2 -- or 3
+                        vim.opt_local.conceallevel = 2
                         vim.opt_local.tabstop = 2
-                        vim.opt_local.shiftwidth = 2
                         vim.opt_local.softtabstop = 2
-                        vim.opt_local.expandtab = true
-                        vim.opt_local.spell = true
-                        vim.opt_local.wrap = true
-                        vim.opt_local.linebreak = true
+                        vim.opt_local.shiftwidth = 2
+                        return
                     end
                 end,
             })
@@ -130,19 +146,5 @@ return {
                 fulldatetime12_pattern = fulldatetime_pattern .. ' (%a%a)', -- y, m, d, h, min, am/pm
             })
         end
-    },
-    {
-        'lfilho/note2cal.nvim',
-        config = function()
-            require("note2cal").setup({
-                debug = false,                -- if true, prints a debug message an return early (won't schedule events)
-                calendar_name = "Uni",        -- the name of the calendar as it appear on Calendar.app
-                highlights = {
-                    at_symbol = "WarningMsg", -- the highlight group for the "@" symbol
-                    at_text = "Number",       -- the highlight group for the date-time part
-                },
-            })
-        end,
-        ft = "markdown",
     },
 }

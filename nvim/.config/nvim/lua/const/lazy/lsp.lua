@@ -4,7 +4,9 @@ return {
         ft = "lua", -- only load on lua files
         opts = {
             library = {
-                "lazy.nvim",
+                -- See the configuration section for more details
+                -- Load luvit types when the `vim.uv` word is found
+                { path = "${3rd}/luv/library", words = { "vim%.uv" } },
             },
         },
     },
@@ -13,8 +15,29 @@ return {
         dependencies = {
             "mason-org/mason.nvim",
             "mason-org/mason-lspconfig.nvim",
-            "rafamadriz/friendly-snippets",
             "zbirenbaum/copilot.lua",
+            {
+                'f3fora/nvim-texlabconfig',
+                config = function(config)
+                    local config = {
+                        cache_activate = true,
+                        cache_filetypes = { 'tex', 'bib' },
+                        cache_root = vim.fn.stdpath('cache'),
+                        reverse_search_start_cmd = function()
+                            return true
+                        end,
+                        reverse_search_edit_cmd = vim.cmd.edit,
+                        reverse_search_end_cmd = function()
+                            return true
+                        end,
+                        file_permission_mode = 438,
+                    }
+                    require('texlabconfig').setup(config)
+                end,
+                ft = { 'tex', 'bib' },               -- Lazy-load on filetype
+                build = 'go build -o ~/.local/bin/', -- Build command to compile the Go binary
+                -- build = 'go build -o ~/.bin/' -- if e.g. ~/.bin/ is in $PATH
+            },
             {
                 "saghen/blink.cmp",
                 enabled = false,
@@ -53,6 +76,7 @@ return {
                 build = "make install_jsregexp",
                 dependencies = {
                     "saadparwaiz1/cmp_luasnip",
+                    "rafamadriz/friendly-snippets",
                 },
                 config = function()
                     local luasnip_vscode = require("luasnip.loaders.from_vscode")
@@ -89,24 +113,31 @@ return {
 
 
             local ltex_languages = { "en-US", "en-GB", "de-DE" }
+            -- ltex-ls only checks known language IDs ("latex", "bibtex", ...), but
+            -- Neovim sends the filetype ("tex", "plaintex", "bib") by default
+            local ltex_language_ids = { tex = "latex", plaintex = "latex", bib = "bibtex" }
+            local ltex_filetypes = { "tex", "plaintex", "markdown" }
 
             local function patch_ltex_language(clients, lang)
                 for _, client in ipairs(clients) do
                     client.config.settings.ltex = client.config.settings.ltex or {}
                     client.config.settings.ltex.language = lang
 
-                    client.notify("workspace/didChangeConfiguration", {
+                    client:notify("workspace/didChangeConfiguration", {
                         settings = client.config.settings,
                     })
                 end
             end
 
             local function start_ltex_language(lang)
-                vim.lsp.start({
+                local client_id = vim.lsp.start({
                     name = "ltex",
                     cmd = { "ltex-ls" },
                     autostart = false,
                     capabilities = capabilities,
+                    get_language_id = function(_, filetype)
+                        return ltex_language_ids[filetype] or filetype
+                    end,
                     on_attach = function(client, bufnr)
                         on_attach(client, bufnr)
 
@@ -121,6 +152,31 @@ return {
                             language = lang or "en-US",
                         },
                     },
+                })
+                if not client_id then
+                    return
+                end
+
+                -- Attach to all open and later opened LaTeX/Markdown buffers,
+                -- not only the one :Ltex was started in (e.g. other chapter files)
+                local function attach(bufnr)
+                    if vim.tbl_contains(ltex_filetypes, vim.bo[bufnr].filetype) then
+                        vim.lsp.buf_attach_client(bufnr, client_id)
+                    end
+                end
+                for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+                    if vim.api.nvim_buf_is_loaded(bufnr) then
+                        attach(bufnr)
+                    end
+                end
+                vim.api.nvim_create_autocmd("FileType", {
+                    group = vim.api.nvim_create_augroup("LtexAttach", { clear = true }),
+                    pattern = ltex_filetypes,
+                    callback = function(args)
+                        if vim.lsp.get_client_by_id(client_id) then
+                            attach(args.buf)
+                        end
+                    end,
                 })
             end
 
@@ -166,6 +222,11 @@ return {
                 end
             })
 
+            vim.lsp.config["ty"] = {
+                capabilities = capabilities,
+                on_attach = on_attach,
+            }
+
             vim.lsp.config["basedpyright"] = {
                 capabilities = capabilities,
                 on_attach = on_attach,
@@ -176,7 +237,7 @@ return {
                     basedpyright = {
                         analysis = {
                             typeCheckingMode = "basic",
-                            diagnosticMode = "workspace",
+                            diagnosticMode = "openFilesOnly",
                             autoSearchPaths = true,
                             autoImportCompletions = true,
                             inlayHints = {
@@ -193,11 +254,65 @@ return {
                 }
             }
 
+            local function texlab_build()
+                local params = {
+                    textDocument = { uri = vim.uri_from_bufnr(0) },
+                }
+                vim.lsp.buf_request(0, 'textDocument/build', params, function(err, result)
+                    if err then end
+                end)
+            end
+
+            vim.api.nvim_create_user_command("TexlabBuild", texlab_build, {})
+
+            local function texlab_preview()
+                local pos = vim.api.nvim_win_get_cursor(0)
+                local params = {
+                    textDocument = { uri = vim.uri_from_bufnr(0) },
+                    position = { line = pos[1] - 1, character = pos[2] },
+                }
+                vim.lsp.buf_request(0, 'textDocument/forwardSearch', params, function(err, _)
+                    if err then end
+                end)
+            end
+
+            vim.api.nvim_create_user_command("TexlabPreview", texlab_preview, {})
+
+            local function texlab_forward_search()
+                local pos = vim.api.nvim_win_get_cursor(0)
+                local params = {
+                    textDocument = { uri = vim.uri_from_bufnr(0) },
+                    position = { line = pos[1] - 1, character = pos[2] },
+                }
+                vim.lsp.buf_request(0, 'textDocument/forwardSearch', params, function(err, result)
+                    if err then end
+                end)
+            end
+
+            -- Create a user command to trigger forward search from
+            vim.api.nvim_create_user_command("TexlabForwardSearch", texlab_forward_search, {})
+
             vim.lsp.config["texlab"] = {
                 capabilities = capabilities,
                 on_attach = on_attach,
                 settings = {
                     texlab = {
+                        forwardSearch = {
+                            executable = "sioyek",
+                            args = {
+                                "--reuse-window",
+                                "--execute-command",
+                                "toggle_synctex", -- Open Sioyek in synctex mode.
+                                "--inverse-search",
+                                'nvim-texlabconfig -file "%%%1" -line "%%%2" -server ' ..
+                                vim.v.servername .. ' -cache_root ' .. vim.fn.stdpath('cache'),
+                                "--forward-search-file",
+                                "%f",
+                                "--forward-search-line",
+                                "%l",
+                                "%p",
+                            }
+                        },
                         bibtexFormatter = "texlab",
                         build = {
                             -- args = { "-pdflua", "-pvc", "-bibtex", "-auxdir=./AUX", "-interaction=nonstopmode", "-synctex=1", "%f" },
@@ -205,14 +320,16 @@ return {
                                 "-pdflua",
                                 "-pvc",
                                 "-bibtex",
-                                "-auxdir=./AUX",
+                                "-auxdir=./.latexbuild",
                                 "-interaction=nonstopmode",
+                                "-synctex=1",
                                 "%f",
                             },
                             executable = "latexmk",
-                            auxDirectory = "./AUX",
-                            logDirectory = "./AUX",
-                            forwardSearchAfter = false,
+                            auxDirectory = "./.latexbuild",
+                            logDirectory = "./.latexbuild",
+                            pdfDirectory = "./.latexbuild",
+                            forwardSearchAfter = true,
                             onSave = false,
                         },
                         chktex = {
@@ -221,9 +338,6 @@ return {
                         },
                         diagnosticsDelay = 200,
                         formatterLineLength = 80,
-                        forwardSearch = {
-                            args = {},
-                        },
                         latexFormatter = "latexindent",
                         latexindent = {
                             modifyLineBreaks = false,
@@ -274,19 +388,51 @@ return {
             vim.lsp.config["lua_ls"] = {
                 capabilities = capabilities,
                 on_attach = on_attach,
-                settings = {
-                    Lua = {
+                on_init = function(client)
+                    if client.workspace_folders then
+                        local path = client.workspace_folders[1].name
+                        if
+                            path ~= vim.fn.stdpath('config')
+                            and (vim.uv.fs_stat(path .. '/.luarc.json') or vim.uv.fs_stat(path .. '/.luarc.jsonc'))
+                        then
+                            return
+                        end
+                    end
+
+                    client.config.settings.Lua = vim.tbl_deep_extend('force', client.config.settings.Lua, {
                         runtime = {
-                            version = "Lua 5.1",
+                            -- Tell the language server which version of Lua you're using (most
+                            -- likely LuaJIT in the case of Neovim)
+                            version = 'LuaJIT',
+                            -- Tell the language server how to find Lua modules same way as Neovim
+                            -- (see `:h lua-module-load`)
+                            path = {
+                                'lua/?.lua',
+                                'lua/?/init.lua',
+                            },
+                            telemetry = {
+                                enable = false,
+                            },
                         },
+                        -- Make the server aware of Neovim runtime files
                         workspace = {
-                            library = vim.api.nvim_get_runtime_file("", true),
-                            checkThirdParty = true,
+                            checkThirdParty = false,
+                            library = {
+                                vim.env.VIMRUNTIME,
+                                -- For LSP Settings Type Annotations: https://github.com/neovim/nvim-lspconfig#lsp-settings-type-annotations
+                                vim.api.nvim_get_runtime_file("lua/lspconfig", false)[1],
+                                -- vim.api.nvim_get_runtime_file('', true),
+                            },
+                            -- Or pull in all of 'runtimepath'.
+                            -- NOTE: this is a lot slower and will cause issues when working on
+                            -- your own configuration.
+                            -- See https://github.com/neovim/nvim-lspconfig/issues/3189
+                            -- library = vim.api.nvim_get_runtime_file('', true),
                         },
-                        telemetry = {
-                            enable = false,
-                        },
-                    },
+                    })
+                end,
+                settings = {
+                    Lua = {},
                 }
             }
 
@@ -305,7 +451,7 @@ return {
                 automatic_enable = {
                     exclude = { "ltex" }
                 },
-                ensure_installed = { "gopls", "basedpyright" },
+                ensure_installed = { "gopls" },
             })
 
             vim.diagnostic.config({
@@ -404,10 +550,8 @@ return {
                     ["<C-p>"] = cmp.mapping(function(fallback)
                         if cmp.visible() then
                             cmp.select_prev_item()
-                        elseif luasnip.expandable() then
-                            luasnip.expand()
-                        elseif luasnip.expand_or_locally_jumpable() then
-                            luasnip.expand_or_jump()
+                        elseif luasnip.locally_jumpable(-1) then
+                            luasnip.jump(-1)
                         else
                             fallback()
                         end

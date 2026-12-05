@@ -50,6 +50,8 @@ vim.opt.shortmess:append("c")
 
 vim.g.mapleader = " "
 
-vim.wo.foldmethod = "expr"
-vim.wo.foldexpr = "nvim_treesitter#foldexpr()"
 vim.wo.foldenable = false
+
+vim.opt.diffopt:append("vertical")
+
+vim.g.tex_flavor = "latex"

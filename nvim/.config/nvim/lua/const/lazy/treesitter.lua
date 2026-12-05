@@ -1,83 +1,150 @@
 return {
     "nvim-treesitter/nvim-treesitter",
     build = ":TSUpdate",
-    dependencies = { "nvim-treesitter/playground", "nvim-treesitter/nvim-treesitter-context", "nvim-treesitter/nvim-treesitter-textobjects" },
+    branch = "main",
+    lazy = false,
+    enabled = true,
+    dependencies = { "nvim-treesitter/nvim-treesitter-context",
+        {
+            "nvim-treesitter/nvim-treesitter-textobjects",
+            branch = "main",
+            config = function()
+                require("nvim-treesitter-textobjects").setup({
+                    select = {
+                        lookahead = true, -- you can change this if you want
+                    },
+                })
+                vim.keymap.set({ "n" }, "]b", function()
+                        require("nvim-treesitter-textobjects.move").goto_next_start("@code_cell.inner")
+                    end,
+                    { noremap = true, silent = true, desc = "Next code block start" }
+                )
+                vim.keymap.set({ "n" }, "[b", function()
+                        require("nvim-treesitter-textobjects.move").goto_previous_start("@code_cell.inner")
+                    end,
+                    { noremap = true, silent = true, desc = "Previous code block start" }
+                )
+                vim.keymap.set({ "n" }, "]B", function()
+                        require("nvim-treesitter-textobjects.move").goto_next_end("@code_cell.outer")
+                    end,
+                    { noremap = true, silent = true, desc = "Next code block end" }
+                )
+                vim.keymap.set({ "n" }, "[B", function()
+                        require("nvim-treesitter-textobjects.move").goto_previous_end("@code_cell.outer")
+                    end,
+                    { noremap = true, silent = true, desc = "Previous code block end" }
+                )
+                vim.keymap.set({ "n" }, "<leader>sbl", function()
+                        require("nvim-treesitter-textobjects.swap").swap_next("@code_cell.outer")
+                    end,
+                    { noremap = true, silent = true, desc = "Swap next code block" }
+                )
+                vim.keymap.set({ "n" }, "<leader>sbh", function()
+                        require("nvim-treesitter-textobjects.swap").swap_previous("@code_cell.outer")
+                    end,
+                    { noremap = true, silent = true, desc = "Swap previous code block" }
+                )
+
+                vim.keymap.set({ "v", "o" }, "ib", function()
+                        require("nvim-treesitter-textobjects.select").select_textobject("@code_cell.inner")
+                    end,
+                    { noremap = true, silent = true, desc = "Select inner code block" }
+                )
+                vim.keymap.set({ "v", "o" }, "ab", function()
+                        require("nvim-treesitter-textobjects.select").select_textobject("@code_cell.outer")
+                    end,
+                    { noremap = true, silent = true, desc = "Select around code block" }
+                )
+                vim.keymap.set({ "v", "o" }, "af", function()
+                        require("nvim-treesitter-textobjects.select").select_textobject("@function.outer")
+                    end,
+                    { noremap = true, silent = true, desc = "Select around function" }
+                )
+                vim.keymap.set({ "v", "o" }, "if", function()
+                        require("nvim-treesitter-textobjects.select").select_textobject("@function.inner")
+                    end,
+                    { noremap = true, silent = true, desc = "Select inner function" }
+                )
+                vim.keymap.set({ "v", "o" }, "ac", function()
+                        require("nvim-treesitter-textobjects.select").select_textobject("@class.outer")
+                    end,
+                    { noremap = true, silent = true, desc = "Select around class" }
+                )
+                vim.keymap.set({ "v", "o" }, "ic", function()
+                        require("nvim-treesitter-textobjects.select").select_textobject("@class.inner")
+                    end,
+                    { noremap = true, silent = true, desc = "Select inner class" }
+                )
+                vim.keymap.set({ "v", "o" }, "al", function()
+                        require("nvim-treesitter-textobjects.select").select_textobject("@outer loop")
+                    end,
+                    { noremap = true, silent = true, desc = "Select around loop" }
+                )
+                vim.keymap.set({ "v", "o" }, "il", function()
+                        require("nvim-treesitter-textobjects.select").select_textobject("@inner loop")
+                    end,
+                    { noremap = true, silent = true, desc = "Select inner loop" }
+                )
+                vim.keymap.set({ "v", "o" }, "as", function()
+                        require("nvim-treesitter-textobjects.select").select_textobject("@outer statement")
+                    end,
+                    { noremap = true, silent = true, desc = "Select around statement" }
+                )
+                vim.keymap.set({ "v", "o" }, "ad", function()
+                        require("nvim-treesitter-textobjects.select").select_textobject("@outer conditional")
+                    end,
+                    { noremap = true, silent = true, desc = "Select around conditional" }
+                )
+                vim.keymap.set({ "v", "o" }, "id", function()
+                        require("nvim-treesitter-textobjects.select").select_textobject("@inner conditional")
+                    end,
+                    { noremap = true, silent = true, desc = "Select inner conditional" }
+                )
+                vim.keymap.set({ "v", "o" }, "a#", function()
+                        require("nvim-treesitter-textobjects.select").select_textobject("@outer comment")
+                    end,
+                    { noremap = true, silent = true, desc = "Select around comment" }
+                )
+            end
+        }
+        --
+    },
     config = function()
-        require('nvim-treesitter.configs').setup({
-            ensure_installed = { "python", "lua" },
-            auto_install = true,
-            ignore_install = {},
-            modules = {},
-            sync_install = false,
-            indent = {
-                enable = true
-            },
-            highlight = {
-                enable = true,
-                additional_vim_regex_highlighting = false
-            },
-            -- disable = { "json" },
-            textobjects = {
-                move = {
-                    enable = true,
-                    set_jumps = true, -- you can change this if you want.
-                    goto_next_start = {
-                        ["]b"] = { query = "@code_cell.inner", desc = "next code block start" },
-                        ["]c"] = { query = "@class.outer", desc = "next code class start" },
-                        ["]f"] = { query = "@function.outer", desc = "next code function start" },
-                    },
-                    goto_next_end = {
-                        ["]B"] = { query = "@code_cell.outer", desc = "next code block end" },
-                        ["]C"] = { query = "@class.outer", desc = "next code class end" },
-                        ["]F"] = { query = "@function.outer", desc = "next code function end" },
-                    },
-                    goto_previous_start = {
-                        ["[b"] = { query = "@code_cell.inner", desc = "previous code block start" },
-                        ["[c"] = { query = "@class.outer", desc = "previous code class start" },
-                        ["[f"] = { query = "@function.outer", desc = "previous code function start" },
-                    },
-                    goto_previous_end = {
-                        ["[B"] = { query = "@code_cell.outer", desc = "previous code block end" },
-                        ["[C"] = { query = "@class.outer", desc = "previous code class end" },
-                        ["[F"] = { query = "@function.outer", desc = "previous code function end" },
-                    },
-                },
-                select = {
-                    enable = true,
-                    lookahead = true, -- you can change this if you want
-                    keymaps = {
-                        --- ... other keymaps
-                        ["ib"] = { query = "@code_cell.inner", desc = "in block" },
-                        ["ab"] = { query = "@code_cell.outer", desc = "around block" },
-                        ["af"] = { query = "@function.outer", desc = "around function" },
-                        ["if"] = { query = "@function.inner", desc = "inner function" },
-                        ["ac"] = { query = "@class.outer", desc = "outer class" },
-                        ["ic"] = { query = "@class.inner", desc = "inner class" },
-                        ["al"] = { query = "@loop.outer", desc = "outer loop" },
-                        ["il"] = { query = "@loop.inner", desc = "inner loop" },
-                        ["as"] = { query = "@statement.outer", desc = "outer statement" },
-                        ["ad"] = { query = "@conditional.outer", desc = "outer conditional" },
-                        ["id"] = { query = "@conditional.inner", desc = "inner conditional" },
-                        ["a#"] = { query = "@comment.outer", desc = "outer comment" },
-                    },
-                },
-                swap = { -- Swap only works with code blocks that are under the same
-                    -- markdown header
-                    enable = true,
-                    swap_next = {
-                        --- ... other keymap
-                        ["<leader>sbl"] = "@code_cell.outer",
-                    },
-                    swap_previous = {
-                        --- ... other keymap
-                        ["<leader>sbh"] = "@code_cell.outer",
-                    },
-                },
-            }
-        })
+        require("nvim-treesitter").setup()
+        local ensure_installed = { "python", "lua", "json", "csv", "bash", "yaml", "toml",
+            "vim", "vimdoc", "query", "markdown", "markdown_inline", "latex"}
+
+        require("nvim-treesitter").install(ensure_installed)
         require("treesitter-context").setup({
             enable = true,
         })
+        local parsers = vim.api.nvim_get_runtime_file('parser/*.so', true)
+        local filetypes = vim.tbl_map(function(p)
+            return vim.fn.fnamemodify(p, ':t:r')
+        end, parsers)
+
+        vim.api.nvim_create_autocmd('FileType', {
+            pattern = filetypes,
+            callback = function(args)
+                vim.treesitter.start(args.buf)
+
+                vim.wo[0][0].foldmethod = 'expr'
+                vim.wo[0][0].foldexpr = 'v:lua.vim.treesitter.foldexpr()'
+
+                vim.bo[args.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+            end,
+        })
+
+        -- vim.api.nvim_create_autocmd('FileType', {
+        --     pattern = ensure_installed,
+        --     callback = function()
+        --         vim.treesitter.start()
+
+        --         vim.wo[0][0].foldexpr = 'v:lua.vim.treesitter.foldexpr()'
+        --         vim.wo[0][0].foldmethod = 'expr'
+        --         vim.bo.indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+        --     end,
+        -- })
     end
 
 }

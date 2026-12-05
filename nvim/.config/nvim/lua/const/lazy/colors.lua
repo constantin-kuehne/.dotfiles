@@ -1,7 +1,21 @@
+function ColorMyPencils(color)
+    color = color or "tokyonight"
+    vim.cmd.colorscheme(color)
+
+    -- vim.api.nvim_set_hl(0, "Normal", {
+    --     bg = "none"
+    -- })
+    -- vim.api.nvim_set_hl(0, "NormalFloat", {
+    --     bg = "none"
+    -- })
+end
+
+
 local config = {
-    { "erikbackman/brightburn.vim" },
+    { "erikbackman/brightburn.vim", priority = 1000 },
     {
         "ellisonleao/gruvbox.nvim",
+        priority = 2000,
         name = "gruvbox",
         config = function()
             require("gruvbox").setup({
@@ -45,6 +59,7 @@ local config = {
     {
         "folke/tokyonight.nvim",
         lazy = false,
+        priority = 1000,
         name = "tokyonight",
         config = function()
             require("tokyonight").setup({
@@ -58,6 +73,7 @@ local config = {
     {
         "rose-pine/neovim",
         name = "rose-pine",
+        priority = 1000,
         config = function()
             require('rose-pine').setup({
                 disable_background = true,
@@ -71,6 +87,7 @@ local config = {
     {
         "catppuccin/nvim",
         name = "catppuccin",
+        priority = 1000,
         config = function()
             require("catppuccin").setup({
                 transparent_background = true
@@ -78,7 +95,14 @@ local config = {
         end
     },
     {
+        -- Light side of colors/system.lua.
+        "miikanissi/modus-themes.nvim",
+        name = "modus",
+        priority = 1000,
+    },
+    {
         "rebelot/kanagawa.nvim",
+        priority = 2000,
         name = "kanagawa",
         opts = {
             overrides = function(colors)
@@ -124,7 +148,13 @@ local config = {
                     }
                 }
             }
-        }
+        },
+        config = function(_, opts)
+            require("kanagawa").setup(opts)
+            -- Kanagawa wave when dark, Modus operandi when light, following
+            -- macOS; see colors/system.lua.
+            ColorMyPencils("system")
+        end,
     }
 }
 
